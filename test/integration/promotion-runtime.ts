@@ -88,7 +88,6 @@ export class PromotionRuntime {
     const config = createAppConfig({
       sms: { ...base.sms, expoName: 'AI 미래교육 페스타' },
       promotion: {
-        enabled: true,
         application: { baseUrl: this.http.url, internalToken: 'a'.repeat(32) },
         internalToken: 'o'.repeat(32),
         topic: this.topic,

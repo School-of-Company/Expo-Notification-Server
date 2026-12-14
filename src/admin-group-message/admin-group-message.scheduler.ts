@@ -18,7 +18,7 @@ export class AdminGroupMessageScheduler {
 
   @Interval(1000)
   async dispatch(): Promise<void> {
-    if (!this.config.adminGroupMessaging?.enabled || this.running) return;
+    if (!this.config.adminGroupMessaging || this.running) return;
     this.running = true;
     try {
       for (const id of await this.store.due()) {

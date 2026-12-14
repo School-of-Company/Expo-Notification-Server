@@ -131,8 +131,7 @@ describe('QrSmsService', () => {
             : Response.json([{ participantId: 42, name: '홍길동' }]),
         ),
       );
-    const enable = () => {
-      config.sms = { ...config.sms, qrNotice: { enabled: true } };
+    const connect = () => {
       config.promotion = {
         application: {
           baseUrl: 'http://application.test',
@@ -144,8 +143,8 @@ describe('QrSmsService', () => {
       config.promotion = undefined;
     });
 
-    it('켜져 있으면 문자에만 회차와 프로그램 줄을 더하고 알림톡은 승인 본문 그대로 보낸다', async () => {
-      enable();
+    it('Application 연결이 있으면 문자에만 회차와 프로그램 줄을 더하고 알림톡은 승인 본문 그대로 보낸다', async () => {
+      connect();
       config.kakao = { pfId: 'pf-1', auto: { qrRegistered: 'k2' } };
       respond(() => Response.json(detail));
 
@@ -162,7 +161,7 @@ describe('QrSmsService', () => {
     });
 
     it('신청 내역 조회가 실패하면 링크만 보내고 발송은 계속한다', async () => {
-      enable();
+      connect();
       respond(() => new Response('{}', { status: 503 }));
 
       await service.handle(standard);
@@ -172,7 +171,7 @@ describe('QrSmsService', () => {
       expect(publish).toHaveBeenCalledTimes(1);
     });
 
-    it('꺼져 있으면 신청 내역을 조회하지 않는다', async () => {
+    it('Application 연결이 없으면 신청 내역을 조회하지 않는다', async () => {
       await service.handle(standard);
 
       expect(

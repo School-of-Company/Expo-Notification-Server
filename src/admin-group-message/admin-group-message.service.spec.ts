@@ -100,13 +100,12 @@ describe('AdminGroupMessageService processing safety', () => {
     };
     const config = createAppConfig({
       adminGroupMessaging: {
-        enabled,
         internalToken: 'g'.repeat(32),
         previewTtlSeconds: 1800,
         authorizationTtlSeconds: 300,
         retentionSeconds: 2592000,
         kakao: {
-          enabled: true,
+          enabled,
           pfId: 'pf-id',
           templates: [template],
         },
@@ -383,7 +382,11 @@ describe('AdminGroupMessageService processing safety', () => {
   });
 
   it('pauses pending work when the channel is disabled immediately before send', async () => {
-    const record = job([target('PENDING')]);
+    const record = {
+      ...job([target('PENDING')]),
+      channel: 'KAKAO' as const,
+      templateId: 'template',
+    };
     const { service, save, send } = setup(record, false);
     await service.process(record.jobId);
     expect(send).not.toHaveBeenCalled();
@@ -658,7 +661,6 @@ describe('AdminGroupMessageService processing safety', () => {
     };
     const config = createAppConfig({
       adminGroupMessaging: {
-        enabled: true,
         internalToken: 'g'.repeat(32),
         previewTtlSeconds: 1800,
         authorizationTtlSeconds: 300,

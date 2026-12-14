@@ -50,13 +50,13 @@ export class AdminGroupMessageService {
     const settings = this.config.adminGroupMessaging;
     const kakao = settings?.kakao;
     return {
-      enabled: settings?.enabled === true,
+      enabled: settings !== undefined,
       targetContracts: ['PREREGISTRATION_GROUP_MESSAGE_V1'],
       channels: {
-        SMS: { enabled: settings?.enabled === true },
+        SMS: { enabled: settings !== undefined },
         KAKAO: {
           enabled:
-            settings?.enabled === true &&
+            settings !== undefined &&
             kakao?.enabled === true &&
             kakao.templates.length > 0,
           templates:
@@ -350,7 +350,7 @@ export class AdminGroupMessageService {
     job: GroupMessageJob,
     target: GroupMessageTargetRecord,
   ): boolean {
-    if (!this.config.adminGroupMessaging?.enabled) return false;
+    if (!this.config.adminGroupMessaging) return false;
     if (job.channel === 'SMS') return true;
     const template = this.config.adminGroupMessaging.kakao?.templates.find(
       (candidate) => candidate.id === job.templateId,
@@ -393,7 +393,7 @@ export class AdminGroupMessageService {
   }
 
   private assertEnabled(): void {
-    if (!this.config.adminGroupMessaging?.enabled)
+    if (!this.config.adminGroupMessaging)
       throw new UnprocessableEntityException(
         'admin group messaging is disabled',
       );

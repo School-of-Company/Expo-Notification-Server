@@ -631,7 +631,7 @@ describe('admin group message HTTP/Redis contracts with fake provider', () => {
 
   it('expires the Redis history index at the event retention deadline', async () => {
     await runtime.close();
-    runtime = new GroupMessageRuntime(infra, 1, false);
+    runtime = new GroupMessageRuntime(infra, 1);
     await runtime.start();
     const expoId = randomUUID();
     await runtime.store.createJob({
