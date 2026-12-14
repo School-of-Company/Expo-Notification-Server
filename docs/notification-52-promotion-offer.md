@@ -30,7 +30,6 @@ Application #144의 참여 제안 문자를 보낸다. 승급 완료 안내(#20,
 
 ```yaml
 promotionOffer:
-  enabled: false # PROMOTION_OFFER_ENABLED
   internalToken: <32자 이상> # PROMOTION_OFFER_INTERNAL_TOKEN
   topic: application.promotion-offer.requested # KAFKA_PROMOTION_OFFER_TOPIC
   groupId: expo-notification-server.promotion-offer # KAFKA_PROMOTION_OFFER_GROUP_ID

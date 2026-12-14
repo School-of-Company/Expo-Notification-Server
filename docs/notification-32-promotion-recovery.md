@@ -1,7 +1,7 @@
 # Notification #32 승급 Redis 복구·UNKNOWN 대조·공동 연결 검증 runbook
 
 [#32](https://github.com/School-of-Company/Expo-Notification-Server/issues/32)의 저장소 안 범위다.
-이 문서와 코드의 병합은 운영 배포·유료 발송·`promotion.enabled` 활성화를 승인하지 않는다.
+이 문서와 코드의 병합은 운영 배포·유료 발송·`promotion` 설정 추가를 승인하지 않는다.
 Kafka ACK는 발행 완료이며 문자 전달 완료가 아니다. 비밀값·전화번호·본문은 이슈/PR/증거에 기록하지 않는다.
 
 ## 저장소에 추가된 것
@@ -67,6 +67,6 @@ Kafka ACK는 발행 완료이며 문자 전달 완료가 아니다. 비밀값·�
 
 ## 6. 활성화 결정 (운영 담당자)
 
-1~5 증거를 확인한 뒤 Notification `promotion.enabled`와 Application `APPLICATION_PROMOTIONS_ENABLED`를 결정한다.
+1~5 증거를 확인한 뒤 Notification `promotion` 설정과 Application `APPLICATION_PROMOTIONS_ENABLED`를 결정한다.
 Application `APPLICATION_PROMOTIONS_PUBLISH_FROM`은 최초 활성화의 고정 UTC 시각으로 정하고 모든 replica/재시작에서 유지한다.
 cutoff를 과거로 바꿔 backlog를 포함하기 전에는 공급자 결과 대조와 명시적 운영 승인을 기록한다. 새 eventId로 재발행하지 않는다.

@@ -2,7 +2,7 @@
 
 2026-10-12 기준. **Notification 쪽 구현 계약이며 Application에 연결된 계약이 아니다.**
 Application 저장소는 이 작업에서 수정하지 않는다. 실제 공급자 연결과 공동 계약 테스트 전에는
-`promotion.enabled=false`를 유지하고 #20을 닫지 않는다. 운영 배포·유료 발송은 수행하지 않는다.
+`promotion` 설정을 넣지 않고 #20을 닫지 않는다. 운영 배포·유료 발송은 수행하지 않는다.
 
 ## 조사한 실제 공급자
 
@@ -145,7 +145,6 @@ Config server의 선택 `promotion` 객체:
 ```json
 {
   "promotion": {
-    "enabled": false,
     "application": { "baseUrl": "http://application-service", "internalToken": "<32자 이상 비밀>" },
     "internalToken": "<운영 조회용 32자 이상 비밀>",
     "topic": "application.program-session.promoted",
@@ -155,7 +154,7 @@ Config server의 선택 `promotion` 객체:
 }
 ```
 
-환경 변수: `PROMOTION_ENABLED=true|false`, `PROMOTION_APPLICATION_URL`,
+환경 변수: `PROMOTION_APPLICATION_URL`,
 `PROMOTION_APPLICATION_INTERNAL_TOKEN`, `PROMOTION_INTERNAL_TOKEN`,
 선택 `KAFKA_PROMOTION_TOPIC`, `KAFKA_PROMOTION_GROUP_ID`.
 객체가 없으면 기능은 비활성이며 새 consumer/발송 작업을 시작하지 않는다.
