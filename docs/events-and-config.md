@@ -162,7 +162,7 @@ processing(선점 5분) 이벤트는 건너뛰거나 DLQ로 보내지 않고 기
 
 ## 박람회 기능 설정 적용 (Expo #264 F08, Notification #150)
 
-Expo가 원본이다. 발송 직전마다 `GET /internal/expo/{expoId}`(`expo.baseUrl`, `X-Internal-Token`)의 `features[].effectiveEnabled`를 읽는다. 계약은 Expo `docs/expo-feature-settings.md`의 "내부 정책 조회 계약"이다. 캐시나 `expo.expo.changed` 프로젝션은 쓰지 않는다. `features` 없음·키 없음·boolean 아님·JSON 오류·401/403/5xx·타임아웃·형식이 틀린 `expoId`는 모두 "조회 장애"로 보며 ON이나 OFF로 대체하지 않는다. `expo` 설정이 없어도 부팅은 되지만(설정상 선택이다) 부팅 때 WARN 로그를 남기고, 자동 알림·단체 발송은 모두 조회 장애로 처리된다. 기능 설정을 쓰려면 `expo`를 설정해야 한다.
+Expo가 원본이다. 발송 직전마다 먼저 아래 "박람회 프로젝션"에 저장한 `features[].effectiveEnabled`를 읽는다(Expo #287). 프로젝션이 꺼져 있거나, 박람회·기능 값이 없거나, 삭제 중이거나, Redis 읽기가 실패하면 로그를 남기고 `GET /internal/expo/{expoId}`(`expo.baseUrl`, `X-Internal-Token`)의 `features[].effectiveEnabled`를 읽는다. 계약은 Expo `docs/expo-feature-settings.md`의 "내부 정책 조회 계약"이다. 캐시는 쓰지 않는다. 아래 장애 처리는 이 동기 조회에 적용한다. `features` 없음·키 없음·boolean 아님·JSON 오류·401/403/5xx·타임아웃·형식이 틀린 `expoId`는 모두 "조회 장애"로 보며 ON이나 OFF로 대체하지 않는다. `expo` 설정이 없어도 부팅은 되지만(설정상 선택이다) 부팅 때 WARN 로그를 남기고, 자동 알림·단체 발송은 모두 조회 장애로 처리된다. 기능 설정을 쓰려면 `expo`를 설정해야 한다.
 
 | 발송 유형               | 진입점                                  | 기능                                   | OFF                                                              | 조회 장애                                                             |
 | ----------------------- | --------------------------------------- | -------------------------------------- | ---------------------------------------------------------------- | --------------------------------------------------------------------- |
@@ -203,11 +203,11 @@ Expo가 원본이다. 발송 직전마다 `GET /internal/expo/{expoId}`(`expo.ba
 
 ## 박람회 프로젝션 (`expo.expo.changed` 소비, Expo #212)
 
-위 리포트의 1·3번 조회와 문자 `#{행사명}`이 읽는 Expo 값(진행 중·예정 박람회 목록과 제목, 사전등록 회차 이름)을 Expo가 발행하는 `expo.expo.changed`(계약: Expo-Expo-Server `docs/expo-change-events.md`)로 Redis에 복사해 둔다. 이 서버가 Expo에 보내는 HTTP는 이 두 GET뿐이며 모두 읽기다. Application 집계 조회(2번)는 그대로 동기다.
+위 리포트의 1·3번 조회, 문자 `#{행사명}`, 발송 직전 기능 확인이 읽는 Expo 값(진행 중·예정 박람회 목록과 제목, 사전등록 회차 이름, 기능별 `effectiveEnabled`)을 Expo가 발행하는 `expo.expo.changed`(계약: Expo-Expo-Server `docs/expo-change-events.md`)로 Redis에 복사해 둔다. 이 서버가 Expo에 보내는 HTTP는 이 GET들뿐이며 모두 읽기다. Application 집계 조회(2번)는 그대로 동기다.
 
 - `expoProjection.enabled`(env `KAFKA_EXPO_PROJECTION_ENABLED`, 기본 `false`). 꺼져 있으면 consumer를 띄우지 않고 지금처럼 Expo를 동기 조회한다.
 - 켜면 consumer 그룹 `expo-notification-server.expo-changed`가 처음부터 구독한다. 저장된 `version` 이하 메시지는 버리고(Lua로 비교와 저장을 한 번에), 메시지마다 박람회 전체를 덮어쓴다. tombstone(`deleted: true`)은 박람회를 지우되 `version`은 남긴다.
-- 저장 키(`{notifications}` 해시 태그): `expo-projection:{notifications}:expo:{expoId}`(제목·시작일·종료일·삭제 중 여부·회차 `id`/`title`만, JSON), `...:version:{expoId}`, `...:active`(삭제 중이 아닌 박람회를 종료일로 정렬한 ZSET, SCAN 없이 진행 중 목록을 읽는다), `...:ready`(이벤트를 한 번이라도 반영한 표시). TTL은 없다.
+- 저장 키(`{notifications}` 해시 태그): `expo-projection:{notifications}:expo:{expoId}`(제목·시작일·종료일·삭제 중 여부·회차 `id`/`title`·기능 `key`→`effectiveEnabled`만, JSON. `features`가 없는 메시지면 기능은 비어 있다), `...:version:{expoId}`, `...:active`(삭제 중이 아닌 박람회를 종료일로 정렬한 ZSET, SCAN 없이 진행 중 목록을 읽는다), `...:ready`(이벤트를 한 번이라도 반영한 표시). TTL은 없다.
 - 진행 중 목록: 종료일이 오늘(KST) 이후이고 삭제 중이 아닌 박람회를 시작일·id 순으로 돌려준다(Expo `GET /internal/expo`와 같은 조건). `ready` 표시가 없으면(이벤트를 한 번도 받지 않음) Expo를 동기 조회한다.
 - 회차: 프로젝션에 없거나 삭제 중인 박람회면 Expo를 동기 조회한다. 동기 조회는 기존 회로 차단기·재시도를 그대로 쓴다.
 - 형식이 틀리거나 `schemaVersion`이 1이 아닌 메시지는 바로, 반영 실패(Redis 장애 등)는 `maxAttempts`번째에 원본을 `expo.expo.changed.dlq`로 옮긴다(헤더 `x-source-topic`, `x-error`). 실패 횟수는 인스턴스 메모리에서 센다.

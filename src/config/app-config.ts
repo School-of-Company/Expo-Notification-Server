@@ -177,7 +177,7 @@ const baseAppConfigSchema = z.object({
     .optional(),
   user: serviceClient.optional(),
   expo: serviceClient.optional(),
-  // expo.expo.changed로 만든 Redis 프로젝션에서 박람회 목록·사전등록 회차를 읽는다(Expo #212). 끄면 지금처럼 Expo를 동기 조회한다.
+  // expo.expo.changed로 만든 Redis 프로젝션에서 박람회 목록·사전등록 회차·기능 ON/OFF를 읽는다(Expo #212, #287). 끄면 지금처럼 Expo를 동기 조회한다.
   expoProjection: z
     .object({
       enabled: z

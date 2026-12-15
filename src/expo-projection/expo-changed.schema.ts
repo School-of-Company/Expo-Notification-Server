@@ -23,6 +23,10 @@ export const expoChangedEventSchema = z.discriminatedUnion('deleted', [
       startedDay: day,
       finishedDay: day,
       deleting: z.boolean(),
+      // Expo #287 이전 메시지에는 없다. 없으면 기능 확인이 Expo를 동기 조회한다.
+      features: z
+        .array(z.object({ key: z.string(), effectiveEnabled: z.boolean() }))
+        .optional(),
     }),
     preregisterSessions: z.array(
       z.object({ id: z.number().int(), title: z.string() }),
@@ -40,6 +44,8 @@ export const projectedExpoSchema = z.object({
   finishedDay: day,
   deleting: z.boolean(),
   sessions: z.array(z.object({ id: z.number().int(), title: z.string() })),
+  // 기능 key → effectiveEnabled. features가 없던 메시지로 저장한 박람회는 비어 있다.
+  features: z.record(z.string(), z.boolean()).optional(),
 });
 
 export type ProjectedExpo = z.infer<typeof projectedExpoSchema>;

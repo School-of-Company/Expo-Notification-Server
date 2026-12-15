@@ -1,3 +1,4 @@
+import { ExpoProjectionModule } from '../expo-projection/expo-projection.module';
 import { ExpoFeaturePolicyProvider } from '../common/expo-feature-policy.provider';
 import { Module } from '@nestjs/common';
 import { PromotionSolapiProvider } from '../promotion/promotion-solapi.provider';
@@ -12,6 +13,7 @@ import {
 } from './promotion-offer.controller';
 
 @Module({
+  imports: [ExpoProjectionModule],
   controllers: [PromotionOfferController],
   providers: [
     PromotionOfferApplicationProvider,
