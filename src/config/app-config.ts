@@ -147,16 +147,6 @@ const baseAppConfigSchema = z.object({
         maxAgeSeconds: z.coerce.number().int().positive().default(86_400),
       })
       .prefault({}),
-    // QR 문자에 선택한 회차와 신청 프로그램을 함께 싣는다(#136). Application의 읽기 API가 배포된 뒤에 켠다.
-    // 꺼져 있으면 지금처럼 링크만 보낸다. 켜도 조회가 실패하면 링크만 보낸다.
-    qrNotice: z
-      .object({
-        enabled: z
-          .stringbool({ truthy: ['true'], falsy: ['false'] })
-          .or(z.boolean())
-          .default(false),
-      })
-      .prefault({}),
     // 비어 있으면 등록 이벤트를 커밋만 하고 QR 문자를 영구히 못 보내므로 부팅에서 막는다.
     qrUrlTemplate: z.string().trim().min(1),
     traineeQrUrlTemplate: z.string().trim().min(1),
@@ -205,12 +195,6 @@ const baseAppConfigSchema = z.object({
     .prefault({}),
   promotion: z
     .object({
-      enabled: z
-        .union([
-          z.boolean(),
-          z.enum(['true', 'false']).transform((value) => value === 'true'),
-        ])
-        .default(false),
       application: serviceClient,
       internalToken: z.string().min(32),
       topic: z.string().min(1).default('application.program-session.promoted'),
@@ -227,12 +211,6 @@ const baseAppConfigSchema = z.object({
   // #144 participation offers: a separate topic and contract from the completed-promotion notice above.
   promotionOffer: z
     .object({
-      enabled: z
-        .union([
-          z.boolean(),
-          z.enum(['true', 'false']).transform((value) => value === 'true'),
-        ])
-        .default(false),
       application: serviceClient,
       internalToken: z.string().min(32),
       topic: z.string().min(1).default('application.promotion-offer.requested'),
@@ -244,12 +222,6 @@ const baseAppConfigSchema = z.object({
     .optional(),
   adminGroupMessaging: z
     .object({
-      enabled: z
-        .union([
-          z.boolean(),
-          z.enum(['true', 'false']).transform((value) => value === 'true'),
-        ])
-        .default(false),
       internalToken: z.string().min(32),
       previewTtlSeconds: z.coerce.number().int().positive().default(1800),
       authorizationTtlSeconds: z.coerce.number().int().positive().default(300),

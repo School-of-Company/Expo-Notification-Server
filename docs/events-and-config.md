@@ -24,10 +24,10 @@ User 서비스가 일반 PRE/FIELD 신규 등록, 허용된 QR 재발송(어드�
 
 ### QR 문자의 신청 내역 (#136)
 
-`sms.qrNotice.enabled`(env `SMS_QR_NOTICE_ENABLED`, 기본 `false`)를 켜면 STANDARD QR 문자에 참가자별로 확정된 사전등록 회차와 신청 프로그램을 더한다. 문구는 문자에만 들어가고, 알림톡은 카카오 승인 본문(링크만) 그대로 보낸다. 재승인 뒤 문자·알림톡을 함께 바꾼다.
+Application 연결(`promotionOffer.application` 또는 `promotion.application`)이 있으면 STANDARD QR 문자에 참가자별로 확정된 사전등록 회차와 신청 프로그램을 더한다. 문구는 문자에만 들어가고, 알림톡은 카카오 승인 본문(링크만) 그대로 보낸다. 재승인 뒤 문자·알림톡을 함께 바꾼다.
 
 - Application `POST /internal/expos/{expoId}/participants/notice-items` (`X-Internal-Token`, Application #372 계약)에 `{participantIds}`를 보내고, 응답은 요청 순서대로 `[{participantId, sessions:[{title, startedAt?, endedAt?, place?}], programs:[{programType, title, startedAt?, endedAt?, location?}]}]`다. 이름 조회와 함께 병렬로 부르고 2초 timeout을 둔다. 연결은 알림 리포트처럼 `promotionOffer.application` 또는 `promotion.application`을 재사용한다.
-- 꺼져 있거나 Application 연결이 없거나 404/5xx, 연결·JSON 실패, 잘못된 개수/순서/값 응답이면 지금처럼 링크만 보내고 발송은 계속한다. 응답 원문과 오류는 로그에 남기지 않는다.
+- Application 연결이 없거나 404/5xx, 연결·JSON 실패, 잘못된 개수/순서/값 응답이면 지금처럼 링크만 보내고 발송은 계속한다. 응답 원문과 오류는 로그에 남기지 않는다.
 - 본문은 `▶ 신청 확인` 링크 뒤에 `▶ 신청 내역`을 붙인다. 링크가 하나면 `회차:`·`프로그램:` 줄만, 동행자가 있으면 `■ 이름` 아래에 묶는다. 일시는 한국 시간 `10/31 10:00~12:00`이다. 내역이 없는 사람은 건너뛴다.
 - 문자 본문이 2,000바이트(LMS)를 넘으면 프로그램을 빼고 회차만 보내고, 그래도 넘으면 링크만 보낸다. 링크만 보내는 본문이 넘으면 지금처럼 미발송이다.
 - 알림톡의 1,000자 판정은 승인 본문(링크만) 기준이다.
@@ -176,7 +176,7 @@ Expo가 원본이다. 발송 직전마다 `GET /internal/expo/{expoId}`(`expo.ba
 | 관리자 단체 발송        | `/internal/admin-group-messages/**`     | `BULK_MESSAGE`                         | 아래                                                             | 아래                                                                  |
 | 등록 인원 알람(Discord) | 스케줄러                                | 대상 아님(내부 운영)                   | -                                                                | -                                                                     |
 
-- 문자·알림톡은 같은 검사를 쓴다. 알림톡은 문자가 접수된 뒤에만 나가므로 따로 검사하지 않는다. 채널·템플릿·`adminGroupMessaging.enabled` 같은 전역 설정은 지금처럼 따로 본다.
+- 문자·알림톡은 같은 검사를 쓴다. 알림톡은 문자가 접수된 뒤에만 나가므로 따로 검사하지 않는다. 채널·템플릿 같은 전역 설정은 지금처럼 따로 본다. 전역 env on/off 플래그(`PROMOTION_ENABLED`·`PROMOTION_OFFER_ENABLED`·`ADMIN_GROUP_MESSAGING_ENABLED`·`SMS_QR_NOTICE_ENABLED`)는 없다. 연결 설정이 있으면 기능이 있고, 켜고 끄는 것은 박람회별 기능 설정이다.
 - OFF로 끝낸 이벤트는 완료 마커가 남는다. 그래서 다시 켜도 지난 안내를 소급해서 보내지 않는다. 이미 접수·발송한 건과 결과 조회(승급 `ACCEPTED`의 전달 확인, 단체 발송의 결과 수집)는 OFF여도 계속한다.
 - 승급·취소 같은 상태 전이는 Application에서 이미 끝난 뒤에 이벤트가 온다. 알림을 생략해도 상태와 outbox는 그대로다. 참여 제안을 `FAILED`로 보고하면 Application은 `DELIVERY_FAILED`로 기록한다. 응답 기한(보고 시각 + 6시간, 마감 이내) 동안은 내 신청 화면에서 수락할 수 있고, 기한이 지나면 다음 대기자에게 넘어간다. 수락 없이 확정하지 않는다.
 - **박람회 식별:** `DRAW_RESULT`는 Form이 `expoId`를 함께 보낸다(Form `survey-draw-result-relay.service.ts`). `expoId`가 없는 구형 이벤트는 박람회를 추정하지 않는다. 확인 없이 지금처럼 보내고 `박람회 식별 불가로 자동 알림 설정 확인 없이 발송` 경고 로그를 남긴다. `CUSTOM`에는 `expoId`가 없다. Expo 연수 outbox가 Expo 안에서 직접 만드는 안내라 Expo 행동 표상 "연수 SMS outbox 발송 계속"에 해당하므로 Notification이 검사하지 않는다. 검사가 필요하면 producer(Expo)가 발행 전에 확인한다.
@@ -270,8 +270,6 @@ sms:                                   # 비밀 값은 Vault
   drawPrizePlace: "입구 운영본부"        # 당첨 안내(K4)의 #{장소}, env SMS_DRAW_PRIZE_PLACE
   qrUrlTemplate: "https://<Client 도메인>/qr?expoId={expoId}&type={participationType}&id={id}&code={code}"   # 필수
   traineeQrUrlTemplate: "https://<Client 도메인>/qr?expoId={expoId}&type={participationType}&id={id}&phoneNumber={phoneNumber}"   # 필수
-  qrNotice:
-    enabled: false                     # QR 문자에 회차·프로그램 추가(#136), env SMS_QR_NOTICE_ENABLED. Application #372 배포 뒤에 켠다
 user:                                  # 이름 조회, 통째로 생략하면 역할 라벨
   baseUrl: "http://<USER_HOST>:8080"
   internalToken: "…"                    # Vault, 32자 이상
@@ -323,19 +321,19 @@ TRAINEE CUSTOM의 실제 Kafka/Redis 통합 테스트, 7일 완료 마커, DLQ �
 
 프로그램 대기 승급은 별도 topic/원장/재시도 흐름을 사용한다.
 [Notification #20 계약](notification-20-contract.md)에 수신 JSON, 필요한 Application 검증 API,
-Solapi 접수/최종 전달 구분과 설정을 기록했다. Application 발행기/API는 아직 연결되지 않았으며
-`promotion.enabled`는 기본 비활성이다. 기존 CUSTOM 이벤트로 승급 안내를 대체하지 않는다.
+Solapi 접수/최종 전달 구분과 설정을 기록했다. `promotion` 설정(Application URL·토큰)이 있으면 켜진다. 일부만 있으면 부팅을 실패시킨다.
+발송 여부는 박람회별 `AUTO_NOTIFICATION`이 정한다. 기존 CUSTOM 이벤트로 승급 안내를 대체하지 않는다.
 Redis 복구 보류(`PROMOTION_RECOVERY_HOLD`), 운영 점검 `GET /internal/promotion-notifications/ops/audit`,
 승인된 수동 재개, 공동 검증용 가짜 발송 서버(`SMS_API_BASE_URL`)는
 [Notification #32 runbook](notification-32-promotion-recovery.md)을 참고한다.
 
 대기 참여 제안(Application #144)은 승급 완료 안내와 다른 topic `application.promotion-offer.requested`·상태·결과 보고를 쓴다.
 [Notification #52 계약](notification-52-promotion-offer.md)에 흐름, 실제 공급자 접수 시각 보고, 결과 불명 처리와 설정을 기록했다.
-`promotionOffer.enabled`는 기본 비활성이다.
+`promotionOffer` 설정(Application URL·토큰)이 있으면 켜진다. 일부만 있으면 부팅을 실패시킨다. 발송 여부는 박람회별 `AUTO_NOTIFICATION`이 정한다.
 
 관리자 그룹 발송의 내부 HTTP payload, 상태 전이, 중복/timeout 처리와 Kakao 승인 template 설정은
 [Notification #10 계약](notification-10-admin-group-messaging.md)에 기록한다. 기능은
-`adminGroupMessaging.enabled`가 true이고 32자 이상의 `internalToken`이 설정된 환경에서만 발송한다.
+32자 이상의 `internalToken`(`ADMIN_GROUP_MESSAGING_INTERNAL_TOKEN`)이 설정된 환경에서 켜지고, 박람회별 `BULK_MESSAGE`가 발송 여부를 정한다.
 Kakao 설정이 없으면 SMS만 사용할 수 있다. KAKAO 채널은 같은 렌더링 문구로 카톡과 문자를 항상 둘 다 보낸다(Solapi 자동 대체는 끔).
 행사별 문자 처리이력의 기간·유형·커서 페이지, 기존 `retentionSeconds` 사용과 Application 권한 접합은
 [Notification #42 계약](notification-42-admin-message-history.md)에 기록한다. 추가 env/config는 없다.

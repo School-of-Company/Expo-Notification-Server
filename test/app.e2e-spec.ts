@@ -19,16 +19,13 @@ import { FakeRedis } from './fixtures/fake-redis';
 
 const BULK_EXPO_ID = '0192f0c8-0000-4000-8000-000000000001';
 const config = createAppConfig({
-  // enabled=false라 스케줄러는 돌지 않는다. 내부 라우트(토큰 검사·기능 검사)만 쓴다.
   adminGroupMessaging: {
-    enabled: false,
     internalToken: 'g'.repeat(32),
     previewTtlSeconds: 1800,
     authorizationTtlSeconds: 300,
     retentionSeconds: 2592000,
   },
   promotionOffer: {
-    enabled: false,
     application: { baseUrl: 'http://app.test', internalToken: 'c'.repeat(32) },
     internalToken: 'd'.repeat(32),
     topic: 'application.promotion-offer.requested',
@@ -659,7 +656,11 @@ describe('Notification server (e2e)', () => {
 
     it('입장 설문 문자 consumer를 시작하지 않는다', () => {
       expect([...handlers.keys()].sort()).toEqual(
-        [config.kafka.smsGroupId, registeredGroup].sort(),
+        [
+          config.kafka.smsGroupId,
+          registeredGroup,
+          config.promotionOffer!.groupId,
+        ].sort(),
       );
       expect(solapiSend).not.toHaveBeenCalled();
     });

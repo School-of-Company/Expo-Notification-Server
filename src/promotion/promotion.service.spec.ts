@@ -259,7 +259,6 @@ describe('PromotionService 복구 보류와 수동 재개(#32)', () => {
   const setup = (record: PromotionRecord | null, recoveryHold = false) => {
     const config = createAppConfig({
       promotion: {
-        enabled: true,
         application: {
           baseUrl: 'http://application.test',
           internalToken: 'a'.repeat(32),

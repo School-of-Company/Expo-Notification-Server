@@ -84,6 +84,26 @@ describe('loadConfig', () => {
     expect(enabled.expoProjection.maxAttempts).toBe(3);
   });
 
+  it.each([
+    ['promotion', { PROMOTION_INTERNAL_TOKEN: 'o'.repeat(32) }],
+    ['promotionOffer', { PROMOTION_OFFER_APPLICATION_URL: 'http://app.test' }],
+  ])(
+    '%s 설정이 일부만 있으면 빠진 필수 값으로 부팅을 막는다',
+    async (key, env) => {
+      await expect(
+        loadConfig({ ...baseEnv, ...env }, jest.fn()),
+      ).rejects.toThrow(`${key}.application`);
+    },
+  );
+
+  it('관리자 단체 발송은 내부 토큰만 있으면 켜진다', async () => {
+    const config = await loadConfig(
+      { ...baseEnv, ADMIN_GROUP_MESSAGING_INTERNAL_TOKEN: 'g'.repeat(32) },
+      jest.fn(),
+    );
+    expect(config.adminGroupMessaging?.internalToken).toBe('g'.repeat(32));
+  });
+
   it('EUREKA_SERVICE_URL이 없으면 Eureka 등록 설정이 없다 (로컬 개발)', async () => {
     const config = await loadConfig(baseEnv, jest.fn());
 

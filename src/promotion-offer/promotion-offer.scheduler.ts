@@ -17,7 +17,7 @@ export class PromotionOfferScheduler {
 
   @Interval(5000)
   async retry(): Promise<void> {
-    if (!this.config.promotionOffer?.enabled || this.running) return;
+    if (!this.config.promotionOffer || this.running) return;
     this.running = true;
     try {
       for (const id of await this.store.due()) {

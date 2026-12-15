@@ -25,7 +25,6 @@ async function main(): Promise<void> {
   });
   const config = createAppConfig({
     adminGroupMessaging: {
-      enabled: true,
       internalToken: token,
       previewTtlSeconds: 1800,
       authorizationTtlSeconds: 300,

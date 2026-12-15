@@ -45,7 +45,7 @@ export class PromotionInternalGuard implements CanActivate {
       .getRequest<{ headers: Record<string, unknown> }>();
     const actual = request.headers['x-internal-token'];
     const config = this.config.promotion;
-    if (!config?.enabled || typeof actual !== 'string') return false;
+    if (!config || typeof actual !== 'string') return false;
     const expected = Buffer.from(config.internalToken);
     const supplied = Buffer.from(actual);
     return (

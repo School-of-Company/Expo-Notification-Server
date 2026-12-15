@@ -73,7 +73,6 @@ export class GroupMessageRuntime {
   constructor(
     infra: Pick<LocalInfra, 'redisPort'>,
     private readonly retentionSeconds = 2592000,
-    private readonly enabled = true,
   ) {
     this.redis = new Redis({
       host: '127.0.0.1',
@@ -88,7 +87,6 @@ export class GroupMessageRuntime {
     const base = createAppConfig();
     const config = createAppConfig({
       adminGroupMessaging: {
-        enabled: this.enabled,
         internalToken: 'g'.repeat(32),
         previewTtlSeconds: 1800,
         authorizationTtlSeconds: 300,
