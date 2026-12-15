@@ -19,6 +19,7 @@ import { KakaoSenderProvider } from '../../src/sms/kakao-sender.provider';
 import type { OutgoingSms } from '../../src/sms/sms-sender.provider';
 import { SOLAPI_CLIENT } from '../../src/sms/sms.constants';
 import { ParticipantNamesProvider } from '../../src/sms/participant-names.provider';
+import { ParticipantNoticeProvider } from '../../src/sms/participant-notice.provider';
 import { ParticipantRegisteredConsumer } from '../../src/sms/participant-registered.consumer';
 import { participantRegisteredSchema } from '../../src/sms/participant-event.schema';
 import { QrSmsSentPublisher } from '../../src/sms/qr-sms-sent.publisher';
@@ -333,6 +334,11 @@ export class CustomRuntime {
         {
           provide: ParticipantNamesProvider,
           useValue: { findNames: () => Promise.resolve(new Map()) },
+        },
+        // QR 문자의 신청 내역(#136)은 이 시나리오 밖이다. 내역 없이 보낸다.
+        {
+          provide: ParticipantNoticeProvider,
+          useValue: { findNotices: () => Promise.resolve(new Map()) },
         },
         {
           provide: ExpoNameProvider,
