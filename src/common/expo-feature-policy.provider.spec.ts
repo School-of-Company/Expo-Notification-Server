@@ -168,4 +168,28 @@ describe('ExpoFeaturePolicyProvider', () => {
     expect(fetchSpy).toHaveBeenCalledTimes(1);
     warn.mockRestore();
   });
+
+  it('프로젝션 미스 로그는 박람회마다 한 번만 남긴다', async () => {
+    const log = jest
+      .spyOn(Logger.prototype, 'log')
+      .mockImplementation(() => undefined);
+    const config = createAppConfig();
+    const missing = new ExpoFeaturePolicyProvider(
+      {
+        ...config,
+        expoProjection: { ...config.expoProjection, enabled: true },
+      },
+      noProjection,
+    );
+    fetchSpy.mockImplementation(() =>
+      Promise.resolve(Response.json(features(true))),
+    );
+
+    await missing.enabled('expo-1', 'AUTO_NOTIFICATION');
+    await missing.enabled('expo-1', 'BULK_MESSAGE');
+    await missing.enabled('expo-2', 'AUTO_NOTIFICATION');
+
+    expect(log).toHaveBeenCalledTimes(2);
+    log.mockRestore();
+  });
 });

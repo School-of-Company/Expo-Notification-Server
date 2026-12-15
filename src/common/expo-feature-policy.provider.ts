@@ -13,6 +13,8 @@ import { InternalCallError } from './internal-http';
 @Injectable()
 export class ExpoFeaturePolicyProvider implements OnModuleInit {
   private readonly logger = new Logger(ExpoFeaturePolicyProvider.name);
+  // 미스 로그는 박람회마다 한 번만 남긴다. shortcut: 가득 차면 비우고 다시 센다, 박람회 수가 늘면 LRU로 바꾼다.
+  private readonly missLogged = new Set<string>();
 
   constructor(
     @Inject(APP_CONFIG) private readonly config: AppConfig,
@@ -39,10 +41,13 @@ export class ExpoFeaturePolicyProvider implements OnModuleInit {
         return undefined;
       });
     if (projected !== undefined) return projected;
-    if (this.config.expoProjection.enabled)
+    if (this.config.expoProjection.enabled && !this.missLogged.has(expoId)) {
+      if (this.missLogged.size >= 1000) this.missLogged.clear();
+      this.missLogged.add(expoId);
       this.logger.log(
         `기능 프로젝션에 없어 Expo 조회: expoId=${expoId}, key=${key}`,
       );
+    }
     if (!this.config.expo) throw new InternalCallError('expo not configured');
     return fetchExpoFeatureEnabled(this.config.expo, expoId, key);
   }
