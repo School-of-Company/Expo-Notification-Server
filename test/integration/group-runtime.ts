@@ -1,3 +1,4 @@
+import { ExpoFeaturePolicyProvider } from '../../src/common/expo-feature-policy.provider';
 import type { INestApplication } from '@nestjs/common';
 import { Test } from '@nestjs/testing';
 import type { Server } from 'node:http';
@@ -72,7 +73,6 @@ export class GroupMessageRuntime {
   constructor(
     infra: Pick<LocalInfra, 'redisPort'>,
     private readonly retentionSeconds = 2592000,
-    private readonly enabled = true,
   ) {
     this.redis = new Redis({
       host: '127.0.0.1',
@@ -87,7 +87,6 @@ export class GroupMessageRuntime {
     const base = createAppConfig();
     const config = createAppConfig({
       adminGroupMessaging: {
-        enabled: this.enabled,
         internalToken: 'g'.repeat(32),
         previewTtlSeconds: 1800,
         authorizationTtlSeconds: 300,
@@ -104,6 +103,12 @@ export class GroupMessageRuntime {
       .useValue(this.redis)
       .overrideProvider(GROUP_MESSAGE_SENDER)
       .useValue(this.sender)
+      // 기능 정책(Expo)은 이 시나리오 밖이다. 항상 ON으로 둔다.
+      .overrideProvider(ExpoFeaturePolicyProvider)
+      .useValue({
+        enabled: () => Promise.resolve(true),
+        enabledOrUnavailable: () => Promise.resolve(true),
+      })
       .compile();
     this.app = module.createNestApplication<INestApplication<Server>>();
     if (port === undefined) await this.app.init();

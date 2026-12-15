@@ -29,7 +29,6 @@ describe('PromotionApplicationProvider check (#95)', () => {
   const provider = new PromotionApplicationProvider(
     createAppConfig({
       promotion: {
-        enabled: true,
         application: {
           baseUrl: 'http://application.test',
           internalToken: 'a'.repeat(32),

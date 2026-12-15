@@ -24,10 +24,10 @@ User 서비스가 일반 PRE/FIELD 신규 등록, 허용된 QR 재발송(어드�
 
 ### QR 문자의 신청 내역 (#136)
 
-`sms.qrNotice.enabled`(env `SMS_QR_NOTICE_ENABLED`, 기본 `false`)를 켜면 STANDARD QR 문자에 참가자별로 확정된 사전등록 회차와 신청 프로그램을 더한다. 문구는 문자에만 들어가고, 알림톡은 카카오 승인 본문(링크만) 그대로 보낸다. 재승인 뒤 문자·알림톡을 함께 바꾼다.
+Application 연결(`promotionOffer.application` 또는 `promotion.application`)이 있으면 STANDARD QR 문자에 참가자별로 확정된 사전등록 회차와 신청 프로그램을 더한다. 문구는 문자에만 들어가고, 알림톡은 카카오 승인 본문(링크만) 그대로 보낸다. 재승인 뒤 문자·알림톡을 함께 바꾼다.
 
 - Application `POST /internal/expos/{expoId}/participants/notice-items` (`X-Internal-Token`, Application #372 계약)에 `{participantIds}`를 보내고, 응답은 요청 순서대로 `[{participantId, sessions:[{title, startedAt?, endedAt?, place?}], programs:[{programType, title, startedAt?, endedAt?, location?}]}]`다. 이름 조회와 함께 병렬로 부르고 2초 timeout을 둔다. 연결은 알림 리포트처럼 `promotionOffer.application` 또는 `promotion.application`을 재사용한다.
-- 꺼져 있거나 Application 연결이 없거나 404/5xx, 연결·JSON 실패, 잘못된 개수/순서/값 응답이면 지금처럼 링크만 보내고 발송은 계속한다. 응답 원문과 오류는 로그에 남기지 않는다.
+- Application 연결이 없거나 404/5xx, 연결·JSON 실패, 잘못된 개수/순서/값 응답이면 지금처럼 링크만 보내고 발송은 계속한다. 응답 원문과 오류는 로그에 남기지 않는다.
 - 본문은 `▶ 신청 확인` 링크 뒤에 `▶ 신청 내역`을 붙인다. 링크가 하나면 `회차:`·`프로그램:` 줄만, 동행자가 있으면 `■ 이름` 아래에 묶는다. 일시는 한국 시간 `10/31 10:00~12:00`이다. 내역이 없는 사람은 건너뛴다.
 - 문자 본문이 2,000바이트(LMS)를 넘으면 프로그램을 빼고 회차만 보내고, 그래도 넘으면 링크만 보낸다. 링크만 보내는 본문이 넘으면 지금처럼 미발송이다.
 - 알림톡의 1,000자 판정은 승인 본문(링크만) 기준이다.
@@ -128,6 +128,8 @@ Redis 키, processing/done 상태 및 TTL 인자는 기존 `sms-stores.spec.ts`�
 
 **DLQ** (두 SMS 소비 토픽 공통): 같은 이벤트 처리가 `sms.eventMaxAttempts`(기본 5)번 실패하면 원본 메시지를 `notification.sms.requested.dlq`로 옮기고(`x-source-topic` 헤더에 출처 토픽) 다음 메시지로 넘어간다.
 유효한 메시지는 처리 전에 현재 오프셋(다음 오프셋이 아님)을 커밋한다. 첫 메시지가 실패하여 consumer가 재시작되어도 `fromBeginning: false`가 최신 위치로 이동해 해당 메시지를 건너뛰지 않도록 한다. 성공 또는 DLQ 이동 후의 다음 오프셋 커밋은 KafkaJS가 수행한다.
+**동시 처리**: `sms.consumerConcurrency`(기본 1)가 2 이상이면 `eachBatch`로 전환해 파티션 안에서 키가 다른 메시지를 최대 그 수만큼 병렬 처리한다(운영 파티션이 1개라 `partitionsConsumedConcurrently`로는 늘지 않는다). 같은 키는 순서대로 직렬이며, 실패 시 앞에서부터 연속 성공한 오프셋까지만 resolve하고 던진다(뒤쪽 성공분은 재전달되나 dedupe가 막는다). 종료·리밸런스로 멈출 때도 같은 구간만 resolve하도록 `eachBatchAutoResolve: false`로 실행하고, heartbeat 실패는 처리 실패와 같이 다룬다. 배치당 첫 메시지의 현재 오프셋을 한 번 커밋한다. DLQ로 옮긴 메시지는 `sms:dlq-offset:<topic>:<partition>:<offset>`(7일)에 기록해, 같은 오프셋이 재전달되면 다시 DLQ에 넣거나 재시도하지 않는다(원 토픽 수동 재처리는 새 오프셋이라 그대로 처리된다). Solapi 레이트리밋을 확인한 뒤 올린다.
+
 DLQ로 옮길 때 이벤트별 실패 카운터를 지워서, 재처리한 메시지가 첫 실패에 곧바로 다시 DLQ로 가지 않는다. 연수 CUSTOM은 2026-10-12 Expo 담당자 합의에 따라 원인 해결 후 최초 Notification 처리 시도부터 7일 미만에 원본 `eventId`와 JSON을 유지하여 원 토픽으로 수동 재처리한다. 7일 이상 지났거나 최초 처리 시각을 확인할 수 없는 건은 담당자가 발송 이력과 중복 영향을 수동 판단한다. DLQ 보관 기간은 재처리 허용 기간이 아니다. DLQ 발행까지 실패하면 던져서 이벤트를 잃지 않는다.
 DLQ 전송이 성공한 뒤 카운터 정리가 실패하면 경고를 남기고 원본 처리를 끝낸다. 정리 실패 시 잔존 카운터 때문에 수동 재처리가 조기에 다시 DLQ로 갈 수 있으므로 재처리 전에 해당 실패 카운터를 확인한다.
 
@@ -158,6 +160,33 @@ processing(선점 5분) 이벤트는 건너뛰거나 DLQ로 보내지 않고 기
 
 배포 제약: 구버전 인스턴스는 `sending`/`unknown` 값을 처리 중으로 보고 재전달 대기를 반복한다(발송하지 않음). 혼합 버전 구간에서는 해당 파티션이 대기할 수 있으므로 같은 consumer group의 구버전을 모두 교체한다. 롤백할 때도 남아 있는 `sending`/`unknown` 키는 같은 이유로 해당 파티션을 막는다. 이 경우 위 복구 절차로 키를 먼저 정리한다. 발송 전 단계(이름 조회 등)는 선점 5분 안에 끝나야 한다. 이 시간을 넘기면 다른 인스턴스가 같은 이벤트를 선점할 수 있다(소유자 토큰은 두지 않았다).
 
+## 박람회 기능 설정 적용 (Expo #264 F08, Notification #150)
+
+Expo가 원본이다. 발송 직전마다 먼저 아래 "박람회 프로젝션"에 저장한 `features[].effectiveEnabled`를 읽는다(Expo #287). 프로젝션이 꺼져 있거나, 박람회·기능 값이 없거나, 삭제 중이거나, Redis 읽기가 실패하면 로그를 남기고 `GET /internal/expo/{expoId}`(`expo.baseUrl`, `X-Internal-Token`)의 `features[].effectiveEnabled`를 읽는다. 계약은 Expo `docs/expo-feature-settings.md`의 "내부 정책 조회 계약"이다. 캐시는 쓰지 않는다. 아래 장애 처리는 이 동기 조회에 적용한다. `features` 없음·키 없음·boolean 아님·JSON 오류·401/403/5xx·타임아웃·형식이 틀린 `expoId`는 모두 "조회 장애"로 보며 ON이나 OFF로 대체하지 않는다. `expo` 설정이 없어도 부팅은 되지만(설정상 선택이다) 부팅 때 WARN 로그를 남기고, 자동 알림·단체 발송은 모두 조회 장애로 처리된다. 기능 설정을 쓰려면 `expo`를 설정해야 한다.
+
+| 발송 유형               | 진입점                                  | 기능                                   | OFF                                                              | 조회 장애                                                             |
+| ----------------------- | --------------------------------------- | -------------------------------------- | ---------------------------------------------------------------- | --------------------------------------------------------------------- |
+| 본인 인증 OTP           | `POST /sms`                             | 대상 아님                              | -                                                                | -                                                                     |
+| 등록 QR 문자            | `user.participant.registered`           | `AUTO_NOTIFICATION`                    | 보내지 않고 완료(`done-v2`)한다. `qr-sms.sent`는 발행하지 않는다 | 선점을 풀고 던진다. `sms.eventMaxAttempts`번 뒤 DLQ                   |
+| 신청 결과 문자(#110)    | `notification.sms.requested`            | `AUTO_NOTIFICATION`                    | 위와 같음                                                        | 위와 같음                                                             |
+| 당첨 문자 `DRAW_RESULT` | `notification.sms.requested`            | `AUTO_NOTIFICATION` (`expoId` 있을 때) | 위와 같음                                                        | 위와 같음                                                             |
+| 연수 안내 `CUSTOM`      | `notification.sms.requested`            | 대상 아님(아래)                        | -                                                                | -                                                                     |
+| 승급 완료 안내(#20)     | `application.program-session.promoted`  | `AUTO_NOTIFICATION`                    | `SKIPPED`(`FEATURE_DISABLED`)로 끝낸다                           | `PENDING`(`FEATURE_POLICY_UNAVAILABLE`)으로 두고 경고 로그를 남긴 뒤 5초 뒤 다시 확인한다(상한 없음, 기존 `LOOKUP_UNAVAILABLE`과 같다) |
+| 대기 참여 제안(#52)     | `application.promotion-offer.requested` | `AUTO_NOTIFICATION`                    | `FAILED`(`FEATURE_DISABLED`)로 Application에 보고한다            | 승급 안내와 같다. 보고하지 않는다                                     |
+| 관리자 단체 발송        | `/internal/admin-group-messages/**`     | `BULK_MESSAGE`                         | 아래                                                             | 아래                                                                  |
+| 등록 인원 알람(Discord) | 스케줄러                                | 대상 아님(내부 운영)                   | -                                                                | -                                                                     |
+
+- 문자·알림톡은 같은 검사를 쓴다. 알림톡은 문자가 접수된 뒤에만 나가므로 따로 검사하지 않는다. 채널·템플릿 같은 전역 설정은 지금처럼 따로 본다. 전역 env on/off 플래그(`PROMOTION_ENABLED`·`PROMOTION_OFFER_ENABLED`·`ADMIN_GROUP_MESSAGING_ENABLED`·`SMS_QR_NOTICE_ENABLED`)는 없다. 연결 설정이 있으면 기능이 있고, 켜고 끄는 것은 박람회별 기능 설정이다.
+- OFF로 끝낸 이벤트는 완료 마커가 남는다. 그래서 다시 켜도 지난 안내를 소급해서 보내지 않는다. 이미 접수·발송한 건과 결과 조회(승급 `ACCEPTED`의 전달 확인, 단체 발송의 결과 수집)는 OFF여도 계속한다.
+- 승급·취소 같은 상태 전이는 Application에서 이미 끝난 뒤에 이벤트가 온다. 알림을 생략해도 상태와 outbox는 그대로다. 참여 제안을 `FAILED`로 보고하면 Application은 `DELIVERY_FAILED`로 기록한다. 응답 기한(보고 시각 + 6시간, 마감 이내) 동안은 내 신청 화면에서 수락할 수 있고, 기한이 지나면 다음 대기자에게 넘어간다. 수락 없이 확정하지 않는다.
+- **박람회 식별:** `DRAW_RESULT`는 Form이 `expoId`를 함께 보낸다(Form `survey-draw-result-relay.service.ts`). `expoId`가 없는 구형 이벤트는 박람회를 추정하지 않는다. 확인 없이 지금처럼 보내고 `박람회 식별 불가로 자동 알림 설정 확인 없이 발송` 경고 로그를 남긴다. `CUSTOM`에는 `expoId`가 없다. Expo 연수 outbox가 Expo 안에서 직접 만드는 안내라 Expo 행동 표상 "연수 SMS outbox 발송 계속"에 해당하므로 Notification이 검사하지 않는다. 검사가 필요하면 producer(Expo)가 발행 전에 확인한다.
+
+단체 발송(`BULK_MESSAGE`):
+
+- 새 작업 생성, 남은(`PENDING`) 대상이 있는 작업의 재개(`POST .../previews/{previewId}/jobs`), 실패 대상이 있는 재시도(`POST .../jobs/{jobId}/retries`)는 OFF면 409다. 보낼 대상이 없는 작업의 같은 요청 재호출은 OFF여도 작업 응답을 그대로 준다. 기존 Nest 오류 envelope에 `code`를 더한다: `{"statusCode":409,"message":"BULK_MESSAGE feature is disabled","error":"Conflict","code":"FEATURE_DISABLED"}`. 조회 장애는 503, Expo 404는 404다. 내부 토큰 검사(403)가 먼저다.
+- `GET .../config`, 미리보기 `POST .../previews`, `GET .../jobs/{jobId}`, 내역 조회는 OFF여도 허용한다.
+- 스케줄러는 발송 묶음(한 번 선점에 최대 20명, 코드 상수 `PROCESS_BATCH_SIZE`)마다 첫 공급자 호출 직전에 한 번 다시 확인한다. 묶음 안에서는 OFF가 다음 묶음부터 반영된다. OFF면 남은 `PENDING` 대상은 그대로 두고 작업을 `PAUSED`(`reason: FEATURE_DISABLED`)로 큐에서 뺀다. 이미 보낸 대상은 바꾸지 않는다. 다시 켜기만 해서는 재개하지 않는다. 같은 미리보기로 작업 실행 API를 다시 호출해야(명시적 재개) 남은 대상을 보낸다. 조회 장애면 보내지 않고 `reason: FEATURE_POLICY_UNAVAILABLE`로 남겨 5초 뒤 다시 확인한다. 승인 만료(`authorizationTtlSeconds`)가 재시도 상한이며, 만료되면 기존처럼 `PAUSED`(`AUTHORIZATION_EXPIRED`)다.
+
 ## 박람회 등록 인원 리포트 (내부 API 조회, #54)
 
 `expo.applicant-count.updated` 이벤트는 발행하는 서비스가 없어 리포트가 나가지 않았다. 그래서 이벤트를 받지 않고 크론이 직접 조회하도록 바꿨다. 컨슈머와 `kafka.alarmGroupId`·`kafka.topics.expoApplicantCount` 설정은 제거했다. config-server에 남은 두 키는 무시된다.
@@ -174,11 +203,11 @@ processing(선점 5분) 이벤트는 건너뛰거나 DLQ로 보내지 않고 기
 
 ## 박람회 프로젝션 (`expo.expo.changed` 소비, Expo #212)
 
-위 리포트의 1·3번 조회와 문자 `#{행사명}`이 읽는 Expo 값(진행 중·예정 박람회 목록과 제목, 사전등록 회차 이름)을 Expo가 발행하는 `expo.expo.changed`(계약: Expo-Expo-Server `docs/expo-change-events.md`)로 Redis에 복사해 둔다. 이 서버가 Expo에 보내는 HTTP는 이 두 GET뿐이며 모두 읽기다. Application 집계 조회(2번)는 그대로 동기다.
+위 리포트의 1·3번 조회, 문자 `#{행사명}`, 발송 직전 기능 확인이 읽는 Expo 값(진행 중·예정 박람회 목록과 제목, 사전등록 회차 이름, 기능별 `effectiveEnabled`)을 Expo가 발행하는 `expo.expo.changed`(계약: Expo-Expo-Server `docs/expo-change-events.md`)로 Redis에 복사해 둔다. 이 서버가 Expo에 보내는 HTTP는 이 GET들뿐이며 모두 읽기다. Application 집계 조회(2번)는 그대로 동기다.
 
 - `expoProjection.enabled`(env `KAFKA_EXPO_PROJECTION_ENABLED`, 기본 `false`). 꺼져 있으면 consumer를 띄우지 않고 지금처럼 Expo를 동기 조회한다.
 - 켜면 consumer 그룹 `expo-notification-server.expo-changed`가 처음부터 구독한다. 저장된 `version` 이하 메시지는 버리고(Lua로 비교와 저장을 한 번에), 메시지마다 박람회 전체를 덮어쓴다. tombstone(`deleted: true`)은 박람회를 지우되 `version`은 남긴다.
-- 저장 키(`{notifications}` 해시 태그): `expo-projection:{notifications}:expo:{expoId}`(제목·시작일·종료일·삭제 중 여부·회차 `id`/`title`만, JSON), `...:version:{expoId}`, `...:active`(삭제 중이 아닌 박람회를 종료일로 정렬한 ZSET, SCAN 없이 진행 중 목록을 읽는다), `...:ready`(이벤트를 한 번이라도 반영한 표시). TTL은 없다.
+- 저장 키(`{notifications}` 해시 태그): `expo-projection:{notifications}:expo:{expoId}`(제목·시작일·종료일·삭제 중 여부·회차 `id`/`title`·기능 `key`→`effectiveEnabled`만, JSON. `features`가 없는 메시지면 기능은 비어 있다), `...:version:{expoId}`, `...:active`(삭제 중이 아닌 박람회를 종료일로 정렬한 ZSET, SCAN 없이 진행 중 목록을 읽는다), `...:ready`(이벤트를 한 번이라도 반영한 표시). TTL은 없다.
 - 진행 중 목록: 종료일이 오늘(KST) 이후이고 삭제 중이 아닌 박람회를 시작일·id 순으로 돌려준다(Expo `GET /internal/expo`와 같은 조건). `ready` 표시가 없으면(이벤트를 한 번도 받지 않음) Expo를 동기 조회한다.
 - 회차: 프로젝션에 없거나 삭제 중인 박람회면 Expo를 동기 조회한다. 동기 조회는 기존 회로 차단기·재시도를 그대로 쓴다.
 - 형식이 틀리거나 `schemaVersion`이 1이 아닌 메시지는 바로, 반영 실패(Redis 장애 등)는 `maxAttempts`번째에 원본을 `expo.expo.changed.dlq`로 옮긴다(헤더 `x-source-topic`, `x-error`). 실패 횟수는 인스턴스 메모리에서 센다.
@@ -224,6 +253,9 @@ kafka:
 redis:
   host: "<REDIS_HOST>"
   port: 6379
+  connectTimeoutMs: 2000               # env REDIS_CONNECT_TIMEOUT_MS
+  commandTimeoutMs: 2000               # env REDIS_COMMAND_TIMEOUT_MS
+  maxRetriesPerRequest: 1              # env REDIS_MAX_RETRIES_PER_REQUEST
 sms:                                   # 비밀 값은 Vault
   fromStandardNumber: "…"
   fromTraineeNumber: "…"
@@ -233,12 +265,11 @@ sms:                                   # 비밀 값은 Vault
   authMaxInternalSendCountPerHour: 300 # 내부 토큰(User 참가자 인증) 버킷
   authCodeLength: 4                    # 4 또는 6. User·클라이언트가 6자리를 받게 된 뒤 6으로 올린다
   eventMaxAttempts: 5
+  consumerConcurrency: 1               # env SMS_CONSUMER_CONCURRENCY. 파티션 안 동시 처리 수(1=순차)
   authMaxVerifyAttemptCount: 5
   drawPrizePlace: "입구 운영본부"        # 당첨 안내(K4)의 #{장소}, env SMS_DRAW_PRIZE_PLACE
   qrUrlTemplate: "https://<Client 도메인>/qr?expoId={expoId}&type={participationType}&id={id}&code={code}"   # 필수
   traineeQrUrlTemplate: "https://<Client 도메인>/qr?expoId={expoId}&type={participationType}&id={id}&phoneNumber={phoneNumber}"   # 필수
-  qrNotice:
-    enabled: false                     # QR 문자에 회차·프로그램 추가(#136), env SMS_QR_NOTICE_ENABLED. Application #372 배포 뒤에 켠다
 user:                                  # 이름 조회, 통째로 생략하면 역할 라벨
   baseUrl: "http://<USER_HOST>:8080"
   internalToken: "…"                    # Vault, 32자 이상
@@ -290,19 +321,19 @@ TRAINEE CUSTOM의 실제 Kafka/Redis 통합 테스트, 7일 완료 마커, DLQ �
 
 프로그램 대기 승급은 별도 topic/원장/재시도 흐름을 사용한다.
 [Notification #20 계약](notification-20-contract.md)에 수신 JSON, 필요한 Application 검증 API,
-Solapi 접수/최종 전달 구분과 설정을 기록했다. Application 발행기/API는 아직 연결되지 않았으며
-`promotion.enabled`는 기본 비활성이다. 기존 CUSTOM 이벤트로 승급 안내를 대체하지 않는다.
+Solapi 접수/최종 전달 구분과 설정을 기록했다. `promotion` 설정(Application URL·토큰)이 있으면 켜진다. 일부만 있으면 부팅을 실패시킨다.
+발송 여부는 박람회별 `AUTO_NOTIFICATION`이 정한다. 기존 CUSTOM 이벤트로 승급 안내를 대체하지 않는다.
 Redis 복구 보류(`PROMOTION_RECOVERY_HOLD`), 운영 점검 `GET /internal/promotion-notifications/ops/audit`,
 승인된 수동 재개, 공동 검증용 가짜 발송 서버(`SMS_API_BASE_URL`)는
 [Notification #32 runbook](notification-32-promotion-recovery.md)을 참고한다.
 
 대기 참여 제안(Application #144)은 승급 완료 안내와 다른 topic `application.promotion-offer.requested`·상태·결과 보고를 쓴다.
 [Notification #52 계약](notification-52-promotion-offer.md)에 흐름, 실제 공급자 접수 시각 보고, 결과 불명 처리와 설정을 기록했다.
-`promotionOffer.enabled`는 기본 비활성이다.
+`promotionOffer` 설정(Application URL·토큰)이 있으면 켜진다. 일부만 있으면 부팅을 실패시킨다. 발송 여부는 박람회별 `AUTO_NOTIFICATION`이 정한다.
 
 관리자 그룹 발송의 내부 HTTP payload, 상태 전이, 중복/timeout 처리와 Kakao 승인 template 설정은
 [Notification #10 계약](notification-10-admin-group-messaging.md)에 기록한다. 기능은
-`adminGroupMessaging.enabled`가 true이고 32자 이상의 `internalToken`이 설정된 환경에서만 발송한다.
+32자 이상의 `internalToken`(`ADMIN_GROUP_MESSAGING_INTERNAL_TOKEN`)이 설정된 환경에서 켜지고, 박람회별 `BULK_MESSAGE`가 발송 여부를 정한다.
 Kakao 설정이 없으면 SMS만 사용할 수 있다. KAKAO 채널은 같은 렌더링 문구로 카톡과 문자를 항상 둘 다 보낸다(Solapi 자동 대체는 끔).
 행사별 문자 처리이력의 기간·유형·커서 페이지, 기존 `retentionSeconds` 사용과 Application 권한 접합은
 [Notification #42 계약](notification-42-admin-message-history.md)에 기록한다. 추가 env/config는 없다.

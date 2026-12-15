@@ -26,7 +26,6 @@ describe('promotion offer Application report', () => {
   const provider = new PromotionOfferApplicationProvider(
     createAppConfig({
       promotionOffer: {
-        enabled: true,
         application: {
           baseUrl: 'https://application.test',
           internalToken: 'x'.repeat(32),

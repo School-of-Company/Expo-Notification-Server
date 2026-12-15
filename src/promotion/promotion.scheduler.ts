@@ -19,7 +19,7 @@ export class PromotionScheduler {
   async retry(): Promise<void> {
     // 복구 보류 중에는 due backlog를 돌지 않는다. ACCEPTED 결과 조회는 운영 대조 API로 한다.
     if (
-      !this.config.promotion?.enabled ||
+      !this.config.promotion ||
       this.config.promotion.recoveryHold ||
       this.running
     )

@@ -77,7 +77,7 @@ export class ParticipantNoticeProvider {
     readonly participantIds: readonly number[];
   }): Promise<ReadonlyMap<number, ParticipantNotice>> {
     const connection = this.application();
-    if (!this.config.sms.qrNotice.enabled || !connection) return new Map();
+    if (!connection) return new Map();
     try {
       const response = await postInternal(
         'application',

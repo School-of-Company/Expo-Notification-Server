@@ -71,6 +71,9 @@ function configFromEnv(env: Env): Record<string, unknown> {
       host: env.REDIS_HOST,
       port: env.REDIS_PORT,
       password: env.REDIS_PASSWORD,
+      connectTimeoutMs: env.REDIS_CONNECT_TIMEOUT_MS,
+      commandTimeoutMs: env.REDIS_COMMAND_TIMEOUT_MS,
+      maxRetriesPerRequest: env.REDIS_MAX_RETRIES_PER_REQUEST,
     }),
     sms: pickDefined({
       apiKey: env.SMS_API_KEY,
@@ -85,13 +88,11 @@ function configFromEnv(env: Env): Record<string, unknown> {
       authInternalToken: env.SMS_AUTH_INTERNAL_TOKEN,
       authCodeLength: env.SMS_AUTH_CODE_LENGTH,
       eventMaxAttempts: env.SMS_EVENT_MAX_ATTEMPTS,
+      consumerConcurrency: env.SMS_CONSUMER_CONCURRENCY,
       expoName: env.SMS_EXPO_NAME,
       drawPrizePlace: env.SMS_DRAW_PRIZE_PLACE,
       qrUrlTemplate: env.SMS_QR_URL_TEMPLATE,
       traineeQrUrlTemplate: env.SMS_TRAINEE_QR_URL_TEMPLATE,
-      ...(env.SMS_QR_NOTICE_ENABLED && {
-        qrNotice: { enabled: env.SMS_QR_NOTICE_ENABLED },
-      }),
       authMaxVerifyAttemptCount: env.SMS_AUTH_MAX_VERIFY_ATTEMPT_COUNT,
       apiBaseUrl: env.SMS_API_BASE_URL,
       ...((env.SMS_APPLICATION_RESULT_EXPO_IDS ||
@@ -124,10 +125,12 @@ function configFromEnv(env: Env): Record<string, unknown> {
       maxAttempts: env.KAFKA_EXPO_PROJECTION_MAX_ATTEMPTS,
     }),
     ...eurekaFromEnv(env),
-    ...((env.PROMOTION_APPLICATION_URL || env.PROMOTION_ENABLED) && {
+    // 설정이 하나라도 있으면 블록을 만들어 빠진 필수 값(URL·토큰)을 부팅에서 막는다.
+    ...((env.PROMOTION_APPLICATION_URL ||
+      env.PROMOTION_APPLICATION_INTERNAL_TOKEN ||
+      env.PROMOTION_INTERNAL_TOKEN) && {
       promotion: {
         ...pickDefined({
-          enabled: env.PROMOTION_ENABLED,
           internalToken: env.PROMOTION_INTERNAL_TOKEN,
           topic: env.KAFKA_PROMOTION_TOPIC,
           groupId: env.KAFKA_PROMOTION_GROUP_ID,
@@ -140,10 +143,10 @@ function configFromEnv(env: Env): Record<string, unknown> {
       },
     }),
     ...((env.PROMOTION_OFFER_APPLICATION_URL ||
-      env.PROMOTION_OFFER_ENABLED) && {
+      env.PROMOTION_OFFER_APPLICATION_INTERNAL_TOKEN ||
+      env.PROMOTION_OFFER_INTERNAL_TOKEN) && {
       promotionOffer: {
         ...pickDefined({
-          enabled: env.PROMOTION_OFFER_ENABLED,
           internalToken: env.PROMOTION_OFFER_INTERNAL_TOKEN,
           topic: env.KAFKA_PROMOTION_OFFER_TOPIC,
           groupId: env.KAFKA_PROMOTION_OFFER_GROUP_ID,
@@ -154,10 +157,8 @@ function configFromEnv(env: Env): Record<string, unknown> {
         }),
       },
     }),
-    ...((env.ADMIN_GROUP_MESSAGING_ENABLED ||
-      env.ADMIN_GROUP_MESSAGING_INTERNAL_TOKEN) && {
+    ...(env.ADMIN_GROUP_MESSAGING_INTERNAL_TOKEN && {
       adminGroupMessaging: pickDefined({
-        enabled: env.ADMIN_GROUP_MESSAGING_ENABLED,
         internalToken: env.ADMIN_GROUP_MESSAGING_INTERNAL_TOKEN,
         previewTtlSeconds: env.ADMIN_GROUP_MESSAGING_PREVIEW_TTL_SECONDS,
         authorizationTtlSeconds:

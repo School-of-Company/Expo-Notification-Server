@@ -130,6 +130,22 @@ describe('ExpoChangedConsumer', () => {
     );
   });
 
+  it('features 형식이 틀리면 기능만 빼고 나머지는 반영한다', async () => {
+    const { emit, producer, service } = await start();
+
+    await emit({
+      ...event,
+      expo: { ...event.expo, features: [{ key: 'BULK_MESSAGE' }] },
+    });
+
+    const [applied] = service.apply.mock.calls[0] as [
+      { version: number; expo: { features?: unknown } },
+    ];
+    expect(applied.version).toBe(42);
+    expect(applied.expo.features).toBeUndefined();
+    expect(producer.send).not.toHaveBeenCalled();
+  });
+
   it.each([
     ['형식이 틀린 메시지', { ...event, version: 'x' }],
     ['모르는 schemaVersion', { ...event, schemaVersion: 2 }],

@@ -29,7 +29,7 @@ export class PromotionOfferConsumer
 
   async onApplicationBootstrap(): Promise<void> {
     const config = this.config.promotionOffer;
-    if (!config?.enabled) return;
+    if (!config) return;
     const consumer = this.kafka.consumer({ groupId: config.groupId });
     this.consumer = consumer;
     await consumer.connect();

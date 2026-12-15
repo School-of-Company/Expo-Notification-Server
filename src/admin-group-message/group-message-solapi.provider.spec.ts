@@ -51,7 +51,6 @@ describe('admin group message Solapi transport', () => {
     async (_, fallbackToSms) => {
       const config = createAppConfig({
         adminGroupMessaging: {
-          enabled: true,
           internalToken: 'g'.repeat(32),
           previewTtlSeconds: 1800,
           authorizationTtlSeconds: 300,

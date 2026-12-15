@@ -105,22 +105,22 @@ describe('promotion boundary contracts', () => {
       'AI 미래교육 페스타',
     );
   });
-  it('rejects misspelled activation flags and incomplete connection config', () => {
+  it('rejects incomplete connection config', () => {
     const config = createAppConfig();
     expect(
-      appConfigSchema.safeParse({ ...config, promotion: { enabled: 'yes' } })
-        .success,
+      appConfigSchema.safeParse({
+        ...config,
+        promotion: { internalToken: 'short' },
+      }).success,
     ).toBe(false);
     expect(
-      appConfigSchema.safeParse({ ...config, promotion: { enabled: true } })
-        .success,
+      appConfigSchema.safeParse({ ...config, promotion: {} }).success,
     ).toBe(false);
   });
   it('loads promotion env contract without changing other service config', async () => {
     const config = await loadConfig(
       {
         CONFIG_SERVER_URL: 'http://config.test',
-        PROMOTION_ENABLED: 'true',
         PROMOTION_APPLICATION_URL: 'http://application.test',
         PROMOTION_APPLICATION_INTERNAL_TOKEN: 'a'.repeat(32),
         PROMOTION_INTERNAL_TOKEN: 'o'.repeat(32),
@@ -134,7 +134,6 @@ describe('promotion boundary contracts', () => {
         }),
     );
     expect(config.promotion).toMatchObject({
-      enabled: true,
       topic: 'promotion.test',
       application: { baseUrl: 'http://application.test' },
     });
@@ -142,7 +141,6 @@ describe('promotion boundary contracts', () => {
   it('rejects eligible snapshots for a different application or promotion', async () => {
     const config = createAppConfig({
       promotion: {
-        enabled: true,
         application: {
           baseUrl: 'http://application.test',
           internalToken: 'a'.repeat(32),

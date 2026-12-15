@@ -52,6 +52,16 @@ export class ExpoReadProvider {
     return expo && !expo.deleting ? expo.title : undefined;
   }
 
+  /** 프로젝션에 있는 기능의 effectiveEnabled. 꺼져 있거나 박람회·기능이 없거나 삭제 중이면 undefined라 호출자가 Expo를 조회한다. */
+  async projectedFeature(
+    expoId: string,
+    key: string,
+  ): Promise<boolean | undefined> {
+    if (!this.config.expoProjection.enabled) return undefined;
+    const expo = await this.projection.find(expoId);
+    return expo && !expo.deleting ? expo.features?.[key] : undefined;
+  }
+
   async preregisterSessionTitles(expoId: string): Promise<Map<number, string>> {
     if (this.config.expoProjection.enabled) {
       const expo = await this.projection.find(expoId);

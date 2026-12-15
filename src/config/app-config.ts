@@ -107,6 +107,10 @@ const baseAppConfigSchema = z.object({
     host: z.string().min(1),
     port: z.coerce.number().int().positive().default(6379),
     password: z.string().min(1).optional(),
+    // Redis 장애 때 요청·컨슈머가 무한정 매달리지 않도록 fail-fast로 묶는다(#130).
+    connectTimeoutMs: z.coerce.number().int().positive().default(2000),
+    commandTimeoutMs: z.coerce.number().int().positive().default(2000),
+    maxRetriesPerRequest: z.coerce.number().int().min(0).default(1),
   }),
   sms: z.object({
     apiKey: z.string().min(1),
@@ -130,6 +134,8 @@ const baseAppConfigSchema = z.object({
       .pipe(z.union([z.literal(4), z.literal(6)]))
       .default(4),
     eventMaxAttempts: z.coerce.number().int().positive().default(5),
+    // 파티션 안에서 동시에 처리할 이벤트 수(키 다르면 병렬). 1이면 기존 순차 처리
+    consumerConcurrency: z.coerce.number().int().min(1).max(50).default(1),
     expoName: z.string().min(1).default('AI 미래교육 페스타'),
     // 당첨 안내(K4)의 #{장소}.
     drawPrizePlace: z.string().min(1).default('입구 운영본부'),
@@ -139,16 +145,6 @@ const baseAppConfigSchema = z.object({
       .object({
         expoIds: z.array(z.string().min(1)).min(1).optional(),
         maxAgeSeconds: z.coerce.number().int().positive().default(86_400),
-      })
-      .prefault({}),
-    // QR 문자에 선택한 회차와 신청 프로그램을 함께 싣는다(#136). Application의 읽기 API가 배포된 뒤에 켠다.
-    // 꺼져 있으면 지금처럼 링크만 보낸다. 켜도 조회가 실패하면 링크만 보낸다.
-    qrNotice: z
-      .object({
-        enabled: z
-          .stringbool({ truthy: ['true'], falsy: ['false'] })
-          .or(z.boolean())
-          .default(false),
       })
       .prefault({}),
     // 비어 있으면 등록 이벤트를 커밋만 하고 QR 문자를 영구히 못 보내므로 부팅에서 막는다.
@@ -181,7 +177,7 @@ const baseAppConfigSchema = z.object({
     .optional(),
   user: serviceClient.optional(),
   expo: serviceClient.optional(),
-  // expo.expo.changed로 만든 Redis 프로젝션에서 박람회 목록·사전등록 회차를 읽는다(Expo #212). 끄면 지금처럼 Expo를 동기 조회한다.
+  // expo.expo.changed로 만든 Redis 프로젝션에서 박람회 목록·사전등록 회차·기능 ON/OFF를 읽는다(Expo #212, #287). 끄면 지금처럼 Expo를 동기 조회한다.
   expoProjection: z
     .object({
       enabled: z
@@ -199,12 +195,6 @@ const baseAppConfigSchema = z.object({
     .prefault({}),
   promotion: z
     .object({
-      enabled: z
-        .union([
-          z.boolean(),
-          z.enum(['true', 'false']).transform((value) => value === 'true'),
-        ])
-        .default(false),
       application: serviceClient,
       internalToken: z.string().min(32),
       topic: z.string().min(1).default('application.program-session.promoted'),
@@ -221,12 +211,6 @@ const baseAppConfigSchema = z.object({
   // #144 participation offers: a separate topic and contract from the completed-promotion notice above.
   promotionOffer: z
     .object({
-      enabled: z
-        .union([
-          z.boolean(),
-          z.enum(['true', 'false']).transform((value) => value === 'true'),
-        ])
-        .default(false),
       application: serviceClient,
       internalToken: z.string().min(32),
       topic: z.string().min(1).default('application.promotion-offer.requested'),
@@ -238,12 +222,6 @@ const baseAppConfigSchema = z.object({
     .optional(),
   adminGroupMessaging: z
     .object({
-      enabled: z
-        .union([
-          z.boolean(),
-          z.enum(['true', 'false']).transform((value) => value === 'true'),
-        ])
-        .default(false),
       internalToken: z.string().min(32),
       previewTtlSeconds: z.coerce.number().int().positive().default(1800),
       authorizationTtlSeconds: z.coerce.number().int().positive().default(300),
