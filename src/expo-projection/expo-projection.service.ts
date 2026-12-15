@@ -11,6 +11,11 @@ export function toProjectedExpo(event: ExpoChangedEvent): ProjectedExpo | null {
     finishedDay: event.expo.finishedDay,
     deleting: event.expo.deleting,
     sessions: event.preregisterSessions.map(({ id, title }) => ({ id, title })),
+    features: event.expo.features
+      ? Object.fromEntries(
+          event.expo.features.map((f) => [f.key, f.effectiveEnabled]),
+        )
+      : undefined,
   };
 }
 

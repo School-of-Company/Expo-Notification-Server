@@ -1,3 +1,4 @@
+import { ExpoProjectionModule } from '../expo-projection/expo-projection.module';
 import { ExpoFeaturePolicyProvider } from '../common/expo-feature-policy.provider';
 import { Module } from '@nestjs/common';
 import { KakaoSenderProvider } from '../sms/kakao-sender.provider';
@@ -18,6 +19,7 @@ import { AdminGroupMessageHistoryService } from './admin-group-message-history.s
 import { AdminGroupMessageHistoryStore } from './admin-group-message-history.store';
 
 @Module({
+  imports: [ExpoProjectionModule],
   controllers: [
     AdminGroupMessageController,
     AdminGroupMessageHistoryController,

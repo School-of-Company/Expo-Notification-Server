@@ -101,6 +101,26 @@ describe('ExpoProjectionService', () => {
     expect(redis.zset.get('expo-1')).toBe(20300102);
   });
 
+  it('기능은 key → effectiveEnabled로 저장하고 옛 version으로 되돌리지 않는다', async () => {
+    const withFeature = (version: number, on: boolean): ExpoChangedEvent => {
+      const event = changed(version, {});
+      if (event.deleted) throw new Error('unreachable');
+      event.expo.features = [
+        { key: 'AUTO_NOTIFICATION', effectiveEnabled: on },
+        { key: 'BULK_MESSAGE', effectiveEnabled: !on },
+      ];
+      return event;
+    };
+
+    await service.apply(withFeature(10, false));
+    await service.apply(withFeature(9, true));
+
+    expect((await store.find('expo-1'))?.features).toEqual({
+      AUTO_NOTIFICATION: false,
+      BULK_MESSAGE: true,
+    });
+  });
+
   it('같은 version 재전송과 늦게 온 옛 version은 무시한다', async () => {
     await service.apply(changed(10, { title: '새 제목' }));
 

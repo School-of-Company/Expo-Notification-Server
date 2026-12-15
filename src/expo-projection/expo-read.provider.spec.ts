@@ -125,6 +125,32 @@ describe('ExpoReadProvider', () => {
       expect(fetchSpy).not.toHaveBeenCalled();
     });
 
+    it('기능은 프로젝션에서 읽고 박람회·기능이 없거나 삭제 중이면 undefined다', async () => {
+      const features = { AUTO_NOTIFICATION: false };
+      store.find.mockResolvedValueOnce({
+        ...projected('a', '2030-01-01'),
+        features,
+      });
+      store.find.mockResolvedValueOnce(projected('a', '2030-01-01'));
+      store.find.mockResolvedValueOnce({
+        ...projected('b', '2030-01-01', { deleting: true }),
+        features,
+      });
+
+      await expect(
+        provider.projectedFeature('a', 'AUTO_NOTIFICATION'),
+      ).resolves.toBe(false);
+      await expect(
+        provider.projectedFeature('a', 'AUTO_NOTIFICATION'),
+      ).resolves.toBeUndefined();
+      await expect(
+        provider.projectedFeature('b', 'AUTO_NOTIFICATION'),
+      ).resolves.toBeUndefined();
+      await expect(
+        provider.projectedFeature('c', 'AUTO_NOTIFICATION'),
+      ).resolves.toBeUndefined();
+    });
+
     it('회차는 프로젝션에서 읽는다', async () => {
       store.find.mockResolvedValue(projected('a', '2030-01-01'));
 
