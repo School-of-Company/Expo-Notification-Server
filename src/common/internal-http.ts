@@ -1,4 +1,4 @@
-import { currentTrace, formatTraceparent } from '../tracing/trace-context';
+import { currentTrace, traceHeaders } from '../tracing/trace-context';
 import {
   guardDownstream,
   isTimeoutError,
@@ -17,12 +17,13 @@ export class InternalCallError extends Error implements DownstreamFailure {
 
 const REQUEST_TIMEOUT_MS = 10_000;
 
-/** 요청 처리 중이면 `traceparent`를 실어 하위 서비스가 같은 trace에 이어 붙게 한다. 호출자가 준 헤더가 우선한다. */
+/**
+ * 요청 처리 중이면 `traceparent`(와 이어 받은 `tracestate`)를 실어 하위 서비스가 같은 trace에 이어 붙게 한다.
+ * 호출자가 준 헤더가 우선한다.
+ */
 function withTrace(headers: Record<string, string>): Record<string, string> {
   const trace = currentTrace();
-  return trace === undefined
-    ? headers
-    : { traceparent: formatTraceparent(trace), ...headers };
+  return trace === undefined ? headers : { ...traceHeaders(trace), ...headers };
 }
 
 export async function postInternal(

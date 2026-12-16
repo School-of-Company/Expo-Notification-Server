@@ -1,7 +1,7 @@
 import {
   createTraceContext,
-  formatTraceparent,
   runWithTrace,
+  traceHeaders,
 } from '../tracing/trace-context';
 import { getInternal, InternalCallError, postInternal } from './internal-http';
 
@@ -52,11 +52,34 @@ describe('postInternal', () => {
 
     for (const [, init] of fetchSpy.mock.calls) {
       expect(init?.headers).toMatchObject({
-        traceparent: formatTraceparent(trace),
+        traceparent: traceHeaders(trace).traceparent,
         'X-Internal-Token': 'tok',
       });
     }
     expect(fetchSpy).toHaveBeenCalledTimes(2);
+  });
+
+  it('이어 받은 tracestate는 싣고, 없으면 tracestate 헤더를 보내지 않는다', async () => {
+    fetchSpy.mockResolvedValue({ ok: true, status: 200 } as Response);
+    const joined = createTraceContext({
+      traceparent: '00-4bf92f3577b34da6a3ce929d0e0e4736-00f067aa0ba902b7-01',
+      tracestate: 'congo=t61rcWkgMzE,rojo=00f067aa0ba902b7',
+    });
+
+    await runWithTrace(joined, async () =>
+      getInternal('expo', 'http://e', '/p', 'tok'),
+    );
+    await runWithTrace(createTraceContext(), async () =>
+      getInternal('expo', 'http://e', '/p', 'tok'),
+    );
+
+    const [withState, withoutState] = fetchSpy.mock.calls.map(
+      ([, init]) => init?.headers,
+    );
+    expect(withState).toMatchObject({
+      tracestate: 'congo=t61rcWkgMzE,rojo=00f067aa0ba902b7',
+    });
+    expect(withoutState).not.toHaveProperty('tracestate');
   });
 
   it('2xx가 아니면 URL과 토큰 없이 서비스 이름과 상태만 담아 던진다', async () => {
