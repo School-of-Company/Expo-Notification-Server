@@ -33,6 +33,7 @@ expo-notification-server/
 │   ├── app.module.ts
 │   ├── config/        # config-server + env loader, zod schema (APP_CONFIG token)
 │   ├── logging/       # JsonLogger (pino): the standard JSON log line, see Logging
+│   ├── tracing/       # W3C `traceparent` context (AsyncLocalStorage) + its HTTP middleware
 │   ├── kafka/         # shared Kafka client (KAFKA_CLIENT token), kafkajs logs routed to the Nest logger
 │   ├── redis/         # shared Redis client (REDIS_CLIENT token)
 │   ├── common/        # zod pipe, kafka JSON parsing, phone masking

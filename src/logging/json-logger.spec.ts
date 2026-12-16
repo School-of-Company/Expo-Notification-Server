@@ -1,5 +1,6 @@
 import { Logger } from '@nestjs/common';
 import { Writable } from 'node:stream';
+import { createTraceContext, runWithTrace } from '../tracing/trace-context';
 import { createPino, JsonLogger, readLogEnv } from './json-logger';
 
 function capture(level = 'trace') {
@@ -84,6 +85,20 @@ describe('JsonLogger', () => {
 });
 
 describe('readLogEnv', () => {
+  it('adds traceId only to lines written inside a request trace', () => {
+    const { lines, logger } = capture();
+    const trace = createTraceContext();
+
+    runWithTrace(trace, () => logger.log('inside'));
+    logger.log('outside');
+
+    expect(lines[0]).toMatchObject({
+      message: 'inside',
+      traceId: trace.traceId,
+    });
+    expect(lines[1]).not.toHaveProperty('traceId');
+  });
+
   it('mirrors to a file only for the local profile', () => {
     expect(
       readLogEnv({ CONFIG_PROFILE: 'local', EXPO_LOG_DIR: '/shared' }),

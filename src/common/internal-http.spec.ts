@@ -1,3 +1,8 @@
+import {
+  createTraceContext,
+  formatTraceparent,
+  runWithTrace,
+} from '../tracing/trace-context';
 import { getInternal, InternalCallError, postInternal } from './internal-http';
 
 describe('postInternal', () => {
@@ -34,6 +39,24 @@ describe('postInternal', () => {
       headers: { 'X-Internal-Token': 'tok' },
       signal: expect.any(AbortSignal) as AbortSignal,
     });
+  });
+
+  it('요청 처리 중이면 POST와 GET에 traceparent를 싣고 내부 토큰은 그대로 둔다', async () => {
+    fetchSpy.mockResolvedValue({ ok: true, status: 200 } as Response);
+    const trace = createTraceContext();
+
+    await runWithTrace(trace, async () => {
+      await postInternal('user', 'http://u', '/p', 'tok', {});
+      await getInternal('expo', 'http://e', '/p', 'tok');
+    });
+
+    for (const [, init] of fetchSpy.mock.calls) {
+      expect(init?.headers).toMatchObject({
+        traceparent: formatTraceparent(trace),
+        'X-Internal-Token': 'tok',
+      });
+    }
+    expect(fetchSpy).toHaveBeenCalledTimes(2);
   });
 
   it('2xx가 아니면 URL과 토큰 없이 서비스 이름과 상태만 담아 던진다', async () => {

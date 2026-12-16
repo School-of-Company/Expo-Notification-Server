@@ -15,6 +15,7 @@ import * as request from 'supertest';
 import type { App } from 'supertest/types';
 import type { AppConfig } from '../config/app-config';
 import { APP_CONFIG } from '../config/app-config.constants';
+import { createTraceContext, runWithTrace } from '../tracing/trace-context';
 import { HttpAccessLogMiddleware } from './http-access-log.middleware';
 import { HttpAccessLogModule } from './http-access-log.module';
 import { createPino, JsonLogger } from './json-logger';
@@ -214,6 +215,17 @@ describe('HttpAccessLogMiddleware', () => {
       expect(logged[0].message).toMatch(
         /^POST \/probe\/1 status: 499 \(\d+ms\)$/,
       );
+    });
+
+    it('응답이 요청의 trace 밖에서 끝나도 그 요청의 traceId를 남긴다', () => {
+      lines = captureLogs();
+      const trace = createTraceContext();
+      const res = runWithTrace(trace, fakeExchange);
+
+      res.writableFinished = true;
+      res.emit('finish');
+
+      expect(accessLines(lines)[0]).toMatchObject({ traceId: trace.traceId });
     });
 
     it('정상 종료 뒤의 close로는 한 번 더 남기지 않는다', () => {

@@ -25,3 +25,7 @@ The Expo log standard, shared by every service (Spring and Nest) so the shared L
   stdout also mirrored to `${EXPO_LOG_DIR:-~/.expo/logs}/expo-notification-server/app.log` for the local
   Loki file tail. Unlike the config fetch, an unset profile is not local. Elsewhere stdout only (pm2
   captures it); add no log file settings there.
+- Trace: `traceContextMiddleware` (`src/tracing/`, registered first in `main.ts`) joins a valid incoming
+  `traceparent` or starts a new trace and sets `X-Trace-Id` on the response. Every line written while
+  handling the HTTP request, the access log included, adds `traceId`. `postInternal`/`getInternal` send
+  `traceparent` only inside a request. Kafka consumers and schedulers have no trace.
