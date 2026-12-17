@@ -82,9 +82,7 @@ describe('JsonLogger', () => {
 
     expect(lines).toHaveLength(0);
   });
-});
 
-describe('readLogEnv', () => {
   it('adds traceId only to lines written inside a request trace', () => {
     const { lines, logger } = capture();
     const trace = createTraceContext();
@@ -98,7 +96,9 @@ describe('readLogEnv', () => {
     });
     expect(lines[1]).not.toHaveProperty('traceId');
   });
+});
 
+describe('readLogEnv', () => {
   it('mirrors to a file only for the local profile', () => {
     expect(
       readLogEnv({ CONFIG_PROFILE: 'local', EXPO_LOG_DIR: '/shared' }),
