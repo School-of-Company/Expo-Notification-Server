@@ -3,6 +3,7 @@ import type { NestMiddleware } from '@nestjs/common';
 import type { NextFunction, Request, Response } from 'express';
 import type { AppConfig } from '../config/app-config';
 import { APP_CONFIG } from '../config/app-config.constants';
+import { currentTrace, runWithTrace } from '../tracing/trace-context';
 
 const MAX_RAW_PATH_LENGTH = 200;
 /** 클라이언트가 응답 전에 끊은 요청 (nginx 관례). */
@@ -50,6 +51,8 @@ function routeOf(req: Request, middlewareRoute: unknown): string {
  * One access line per HTTP request, written when the response finishes or the
  * client disconnects first (499). Only method, route template, status and
  * duration are logged — never headers, cookies, bodies, query strings or tokens.
+ * The trace is captured here because AsyncLocalStorage can be lost in the
+ * `finish` callback.
  */
 @Injectable()
 export class HttpAccessLogMiddleware implements NestMiddleware {
@@ -64,6 +67,7 @@ export class HttpAccessLogMiddleware implements NestMiddleware {
     }
     const started = process.hrtime.bigint();
     const middlewareRoute: unknown = req.route;
+    const trace = currentTrace();
     let logged = false;
     const write = (status: number): void => {
       if (logged) return;
@@ -72,12 +76,19 @@ export class HttpAccessLogMiddleware implements NestMiddleware {
         Number(process.hrtime.bigint() - started) / 1_000_000,
       );
       const message = `${req.method} ${routeOf(req, middlewareRoute)} status: ${status} (${ms}ms)`;
-      if (status >= 500 || status === CLIENT_CLOSED_STATUS) {
-        this.logger.error(message);
-      } else if (status >= 400) {
-        this.logger.warn(message);
+      const emit = (): void => {
+        if (status >= 500 || status === CLIENT_CLOSED_STATUS) {
+          this.logger.error(message);
+        } else if (status >= 400) {
+          this.logger.warn(message);
+        } else {
+          this.logger.log(message);
+        }
+      };
+      if (trace === undefined) {
+        emit();
       } else {
-        this.logger.log(message);
+        runWithTrace(trace, emit);
       }
     };
     res.once('finish', () => write(res.statusCode));
